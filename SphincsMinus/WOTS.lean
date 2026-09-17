@@ -98,11 +98,17 @@ def intToBaseW (x : Nat) (w logW byteLen outLen : Nat) : List Nat :=
   let ba := ByteArray.mk (bytes.toArray)
   toBaseW ba w logW outLen
 
-/-- Compute WOTS+ checksum digits from message digits. -/
+/-- Compute WOTS+ checksum digits from message digits.
+
+    `toBaseW` keeps the leading `l2` digits of the byte string, so the checksum
+    is left-aligned first: it occupies `l2 * logW` bits, which need not fill a
+    whole number of bytes, and without the shift the low digits fall outside
+    the ones kept. FIPS 205 Algorithm 5. -/
 def wotsChecksum (digits : List Nat) (w l2 logW : Nat) : List Nat :=
   let csum := (digits.map λ d => (w - 1) - d).sum
   let byteLen := (l2 * logW + 7) / 8
-  intToBaseW csum w logW byteLen l2
+  let shifted := csum * 2 ^ ((8 - ((l2 * logW) % 8)) % 8)
+  intToBaseW shifted w logW byteLen l2
 
 /-- Build a SPHINCS- ADRS (32 bytes).  Matches Python byte-for-byte.
 

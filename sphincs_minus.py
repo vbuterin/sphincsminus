@@ -119,8 +119,15 @@ def base_w(msg: bytes, w: int, out_len: int) -> List[int]:
 
 def wots_checksum(digits: List[int], w: int, l2: int) -> List[int]:
     """Compute WOTS+ checksum digits: sum of (w-1 - d_i)."""
+    log_w = w.bit_length() - 1
     csum = sum((w - 1) - d for d in digits)
-    csum_bytes = int_to_bytes(csum, (l2 * (w.bit_length() - 1) + 7) // 8)
+    # base_w reads digits from the top of the byte string down, so the l2
+    # digits we keep are the *most* significant ones. The checksum occupies
+    # l2*log_w bits, which need not fill a whole number of bytes; left-align
+    # it so those bits land in the digits we keep instead of being dropped.
+    # FIPS 205 Algorithm 5.
+    csum <<= (8 - ((l2 * log_w) % 8)) % 8
+    csum_bytes = int_to_bytes(csum, (l2 * log_w + 7) // 8)
     return base_w(csum_bytes, w, l2)
 
 
@@ -793,6 +800,28 @@ def run_tests() -> None:
     sig = wots_sign(N, W, pk_seed, sk_seed, wots_adrs, wots_msg)
     pk2 = wots_pk_from_sig(N, W, pk_seed, wots_adrs, sig, wots_msg)
     print("WOTS verify:", "OK" if pk == pk2 else "FAIL")
+
+    # The checksum must distinguish every reachable checksum value. If two
+    # values share digits, raising a message digit can be paid for with a
+    # checksum that does not visibly fall, and the chains can be walked
+    # forward into a forgery.
+    wp = wotsParams(N, W)
+    l1, l2 = wp['l1'], wp['l2']
+    csums = {}
+    for c in range(l1 * (W - 1) + 1):
+        # Any digit vector summing to this checksum will do.
+        digits = [W - 1] * l1
+        remaining = c
+        for i in range(l1):
+            take = min(remaining, W - 1)
+            digits[i] = (W - 1) - take
+            remaining -= take
+        assert sum((W - 1) - d for d in digits) == c
+        csums.setdefault(tuple(wots_checksum(digits, W, l2)), []).append(c)
+    collisions = {k: v for k, v in csums.items() if len(v) > 1}
+    print(f"WOTS checksum injective over 0..{l1 * (W - 1)}:",
+          "OK" if not collisions else f"FAIL ({len(collisions)} collisions)")
+    assert not collisions, "WOTS+ checksum digits must determine the checksum"
 
     print("\n=== FORS ===")
     K, A = 3, 3
