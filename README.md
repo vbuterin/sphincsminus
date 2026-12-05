@@ -1,8 +1,14 @@
 # SPHINCS- 
 
 A minimal post-quantum stateless hash-based signature scheme optimized for
-EVM-friendly deployment. Uses KECCAK256-compatible SHA3-256, FORS+C
+EVM-friendly deployment. Uses SHA3-256 (FIPS 202), FORS+C
 (counter-based pruning), WOTS+C (checksum grinding), and a d=2 hypertree.
+
+> **Note on the hash function.** SHA3-256 shares the Keccak-f[1600] permutation
+> with Ethereum's `keccak256`, but uses different padding (`0x06` vs `0x01`), so
+> the two give different digests: `sha3_256("") = a7ffc6f8…`,
+> `keccak256("") = c5d24601…`. An EVM verifier for these signatures needs to
+> apply SHA3-256 padding rather than call the `KECCAK256` opcode directly.
 
 ## Quick start (Python)
 
